@@ -19,9 +19,10 @@ act on it — it prints the mode it chose, the device flags, the font it found, 
 every weight file that is still missing.
 
 Everything this file says about GPU parameters is **measured, not inferred**:
-see `docs/MiniCPM-OCR_DEPLOYMENT.md`, a completed 4090 deployment. That doc is
-written against one machine and carries its real hostname and LAN IPs — read it
-for the numbers, never copy its addresses into anything shared.
+see `docs/MiniCPM-OCR_DEPLOYMENT.md`, a completed 4090 deployment. All hostnames,
+LAN addresses and local user paths in that doc have been replaced with RFC 5737
+example addresses and placeholders — substitute your own host IP, subnet and paths
+at deploy time. Never commit real internal addresses to a shared repository.
 
 ## When to Use
 

@@ -2,7 +2,7 @@
   "id": "deploy-minicpm-ocr-service",
   "display_name": "MiniCPM-OCR部署",
   "description": "Use when deploying the MiniCPM-OCR service (llama.cpp mmproj backends + Python gateway + browser test bench) onto a new Windows, Linux, WSL or macOS box — especially when choosing pure-CPU vs GPU vs hybrid placement, when a GPU box comes up slow, refuses to load a model, or silently truncates long documents, or when it works locally but colleagues are refused at \"/\" including after a reboot or from another subnet.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "tags": [
     "MiniCPM-OCR",
     "llama.cpp",
@@ -33,9 +33,17 @@
     "references/macos.md",
     "references/windows.md"
   ],
+  "docs": [
+    "docs/MiniCPM-OCR_DEPLOYMENT.md"
+  ],
   "scripts": [
     "scripts/plan.sh",
-    "scripts/doctor.sh"
+    "scripts/doctor.sh",
+    "scripts/start_all.sh",
+    "scripts/start_gateway.sh",
+    "scripts/start_ocr_server.sh",
+    "scripts/start_jev_server.sh",
+    "scripts/expose_lan.sh"
   ],
   "allow_implicit_invocation": true,
   "language": "zh-CN",
