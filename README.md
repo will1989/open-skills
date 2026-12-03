@@ -66,6 +66,8 @@ pwsh -File .\scripts\validate-skills.ps1
 | `vite-vuln-audit` | Vite漏洞审计修复 | 扫描目录下所有 Vue/Vite 项目，按 GHSA-p4f5-76q4-ffq7（CVSS 9.1 RCE）判定风险并分级；用户可指定项目一键修复——备份后仅升级 vite 到官方安全版本，重装依赖、构建验证、失败自动回滚（零第三方依赖） | 1.0.0 |
 | `text-humanizer` | 文本去AI味 | 任意文本去 AI 味：扫描并删除 10 类 AI 套路表达，注入真实人声，三遍流程改写后只交付最终文本；支持语气样本校准、多档改写强度与高风险文本提示 | 1.1.0 |
 | `astro-site-builder` | Astro建站 | 为交互较少的业务官网做静态建站：路径决策、最小脚手架、组件化、微交互、内容与表单、静态托管；默认零 JS、不上 CMS，按需引入；含可执行初始化脚本与组件模板（MIT） | 1.0.0 |
+| `16-opc-startup-steps` | AI电商全链路创业方法论 | 面向一人公司的电商 / 跨境电商四阶段带门禁执行方法论：消费者洞察 → 产品与品牌 → 阵地与供应链 → 增长，共 15 个步骤、14 份标准化交付物（T1-T14）；用于规划或启动电商品牌、跨境选品、从零搭建 DTC 独立站、AI 辅助产品开发 | 1.0.0 |
+| `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在 Windows / Linux / WSL / macOS 新机器部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；含 CPU / GPU / hybrid 模式选型、GPU 参数实测值、跨网段访问与 doctor.sh 逐层诊断 | 1.0.0 |
 
 新增技能后请同步更新本表。
 
