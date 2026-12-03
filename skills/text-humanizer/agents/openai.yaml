@@ -1,0 +1,4 @@
+interface:
+  display_name: "文本去AI味"
+  short_description: "任意文本去 AI 味：删套路表达、注入真实人声，三遍改写后只交付最终文本"
+  default_prompt: "使用 $text-humanizer 帮我改写……"

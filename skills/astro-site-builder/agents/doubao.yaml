@@ -1,0 +1,8 @@
+interface:
+  display_name: "Astro建站"
+  short_description: "用 Astro 为交互较少的业务官网做静态建站：技术路径决策、最小项目脚手架、组件化、微交互、内容管理、表单与静态托管部署。当用户要做企业官网、营销站、作品集等以内容为主、交互稀疏的网站，或希望避免用 React/Vue 过度工程时使用；默认零 JS、不上 CMS，仅在非技术同事需要编辑时按需接入。"
+  default_prompt: "使用 $astro-site-builder 帮我完成……"
+
+policy:
+  allow_implicit_invocation: true
+  entry: "SKILL.md"

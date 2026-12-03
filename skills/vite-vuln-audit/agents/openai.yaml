@@ -1,0 +1,8 @@
+interface:
+  display_name: "Vite漏洞审计修复"
+  short_description: "扫描目录内 Vite/Vue 项目是否受 GHSA-p4f5-76q4-ffq7 RCE 漏洞影响，分级列出并在用户确认后批量修复，含备份、构建验证与自动回滚。"
+  default_prompt: "使用 $vite-vuln-audit 扫描我的项目目录并报告 Vite 漏洞风险。"
+
+policy:
+  allow_implicit_invocation: true
+  entry: "SKILL.md"

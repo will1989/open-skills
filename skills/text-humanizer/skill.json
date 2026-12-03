@@ -1,0 +1,31 @@
+{
+  "id": "text-humanizer",
+  "display_name": "文本去AI味",
+  "description": "给任意文本去 AI 味、改写成人写出来的样子。当用户提供一段文字并要求去 AI 味、降低 AI 痕迹、改写得更自然像人写、规避 AI 检测、润色成真人语气时使用；保留原意与信息，删除 AI 套路表达，注入真实人声，按三遍流程只交付最终文本。",
+  "version": "1.1.0",
+  "tags": [
+    "去AI味",
+    "改写",
+    "润色",
+    "人声",
+    "文本",
+    "降AI痕迹"
+  ],
+  "triggers": [
+    "去AI味",
+    "这段太AI了",
+    "改得像人写的",
+    "降低AI痕迹",
+    "润色成真人语气",
+    "改写这段文字",
+    "AI味太重"
+  ],
+  "entry": "SKILL.md",
+  "references": [
+    "references/ai-patterns.md",
+    "references/human-voice.md"
+  ],
+  "allow_implicit_invocation": true,
+  "language": "zh-CN",
+  "updated": "2026-11-19"
+}

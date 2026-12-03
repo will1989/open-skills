@@ -1,0 +1,4 @@
+interface:
+  display_name: "知识视频配乐"
+  short_description: "知识 / 科普 / 口播类视频的 BGM 风格、曲目方向与混音版权建议"
+  default_prompt: "使用 $knowledge-video-bgm 帮我完成……"

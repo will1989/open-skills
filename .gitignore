@@ -1,0 +1,27 @@
+# 系统与编辑器
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*~
+
+# 技能目录内的临时产物（规范禁止提交）
+skills/**/tmp/
+skills/**/*.log
+
+# 本地导出与构建产物
+bin/
+obj/
+dist/
+*.zip
+
+# 本地私有配置
+.env
+.env.local
+
+# 本地 agent 工作目录（记忆与运行态，不属于仓库内容）
+.workbuddy/
+
+# 外部上游技能的本地副本（如 last30days，来自 mvanhorn/last30days-skill）
+# 本地保留供定时任务使用，但不纳入仓库版本管理
+skills/last30days/

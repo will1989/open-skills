@@ -1,0 +1,77 @@
+---
+interface TabItem {
+  label: string;
+  content: string;
+}
+
+interface Props {
+  tabs: TabItem[];
+}
+
+const { tabs } = Astro.props;
+---
+
+<div data-tabs>
+  <div role="tablist" aria-label="业务分类" class="flex flex-wrap gap-2 border-b border-slate-200">
+    {
+      tabs.map((tab, index) => (
+        <button
+          type="button"
+          role="tab"
+          id={`tab-${index}`}
+          aria-controls={`panel-${index}`}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          data-tab-index={index}
+          class="-mb-px border-b-2 border-transparent px-4 py-2 text-sm text-slate-600 hover:text-slate-900 aria-selected:border-slate-900 aria-selected:text-slate-900"
+        >
+          {tab.label}
+        </button>
+      ))
+    }
+  </div>
+
+  {
+    tabs.map((tab, index) => (
+      <div
+        role="tabpanel"
+        id={`panel-${index}`}
+        aria-labelledby={`tab-${index}`}
+        hidden={index !== 0}
+        class="py-6 text-sm leading-7 text-slate-600"
+      >
+        {tab.content}
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((root) => {
+    const triggers = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const panels = Array.from(root.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+
+    const select = (index: number) => {
+      triggers.forEach((trigger, i) => {
+        trigger.setAttribute('aria-selected', i === index ? 'true' : 'false');
+        trigger.tabIndex = i === index ? 0 : -1;
+      });
+      panels.forEach((panel, i) => {
+        panel.hidden = i !== index;
+      });
+    };
+
+    triggers.forEach((trigger, index) => {
+      trigger.addEventListener('click', () => select(index));
+      trigger.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        event.preventDefault();
+        const step = event.key === 'ArrowRight' ? 1 : -1;
+        const next = (index + step + triggers.length) % triggers.length;
+        select(next);
+        triggers[next].focus();
+      });
+    });
+
+    select(0);
+  });
+</script>

@@ -1,0 +1,34 @@
+{
+  "id": "vite-vuln-audit",
+  "display_name": "Vite漏洞审计修复",
+  "description": "扫描指定目录下所有 Vue / Vite 项目，按 GHSA-p4f5-76q4-ffq7（CVSS 9.1 的 Vite dev server RCE 漏洞）判定受影响项目并分级；用户可指定项目一键修复——备份后仅升级 vite 到官方安全版本，重装依赖、核对版本、构建验证，失败自动回滚，业务代码零改动。",
+  "version": "1.0.0",
+  "tags": [
+    "Vite",
+    "安全漏洞",
+    "RCE",
+    "GHSA-p4f5-76q4-ffq7",
+    "Vue",
+    "依赖升级",
+    "批量修复"
+  ],
+  "triggers": [
+    "Vite 漏洞",
+    "Vite RCE",
+    "GHSA-p4f5-76q4-ffq7",
+    "扫描项目 vite 版本",
+    "批量升级 vite",
+    "一键修复 vite 漏洞",
+    "检查哪些项目有 vite 风险"
+  ],
+  "entry": "SKILL.md",
+  "references": [
+    "references/vulnerability-data.md"
+  ],
+  "scripts": [
+    "scripts/vite-vuln-audit.js"
+  ],
+  "allow_implicit_invocation": true,
+  "language": "zh-CN",
+  "updated": "2026-11-19"
+}

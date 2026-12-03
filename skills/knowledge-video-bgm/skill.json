@@ -1,0 +1,31 @@
+{
+  "id": "knowledge-video-bgm",
+  "display_name": "知识视频配乐",
+  "description": "为知识传播 / 科普 / 口播讲解类视频挑选背景音乐（BGM）。当用户询问知识类、科普类、教程讲解类、口播短视频该用什么背景音乐、配乐风格、曲目推荐、音量与版权处理时使用。",
+  "version": "1.0.0",
+  "tags": [
+    "知识视频",
+    "科普",
+    "BGM",
+    "配乐",
+    "口播",
+    "短视频",
+    "版权"
+  ],
+  "triggers": [
+    "知识视频背景音乐用什么",
+    "科普视频配乐怎么选",
+    "口播 BGM 怎么配",
+    "教程视频背景音乐推荐",
+    "BGM 音量设多少",
+    "配乐版权怎么处理"
+  ],
+  "entry": "SKILL.md",
+  "references": [
+    "references/genres.md",
+    "references/tracks.md"
+  ],
+  "allow_implicit_invocation": true,
+  "language": "zh-CN",
+  "updated": "2026-11-17"
+}
