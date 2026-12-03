@@ -1,5 +1,6 @@
 ---
 name: deploy-minicpm-ocr-service
+display_name: "MiniCPM-OCR部署"
 description: Use when deploying the MiniCPM-OCR service (llama.cpp mmproj backends + Python gateway + browser test bench) onto a new Windows, Linux, WSL or macOS box — especially when choosing pure-CPU vs GPU vs hybrid placement, when a GPU box comes up slow, refuses to load a model, or silently truncates long documents, or when it works locally but colleagues are refused at "/" including after a reboot or from another subnet.
 ---
 

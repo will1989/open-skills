@@ -1,0 +1,43 @@
+{
+  "id": "deploy-minicpm-ocr-service",
+  "display_name": "MiniCPM-OCR部署",
+  "description": "Use when deploying the MiniCPM-OCR service (llama.cpp mmproj backends + Python gateway + browser test bench) onto a new Windows, Linux, WSL or macOS box — especially when choosing pure-CPU vs GPU vs hybrid placement, when a GPU box comes up slow, refuses to load a model, or silently truncates long documents, or when it works locally but colleagues are refused at \"/\" including after a reboot or from another subnet.",
+  "version": "1.0.0",
+  "tags": [
+    "MiniCPM-OCR",
+    "llama.cpp",
+    "llama-server",
+    "服务部署",
+    "CPU/GPU 混合",
+    "WSL",
+    "网关",
+    "故障排查",
+    "跨平台"
+  ],
+  "triggers": [
+    "部署 MiniCPM-OCR",
+    "OCR 服务部署",
+    "llama-server 起不来",
+    "unknown projector type",
+    "unsupported decision model type",
+    "并发下丢字段",
+    "GPU 模式很慢",
+    "同事访问不到服务",
+    "重启后访问失效",
+    "跨网段访问",
+    "跑一下 doctor.sh"
+  ],
+  "entry": "SKILL.md",
+  "references": [
+    "references/linux.md",
+    "references/macos.md",
+    "references/windows.md"
+  ],
+  "scripts": [
+    "scripts/plan.sh",
+    "scripts/doctor.sh"
+  ],
+  "allow_implicit_invocation": true,
+  "language": "zh-CN",
+  "updated": "2026-12-03"
+}
