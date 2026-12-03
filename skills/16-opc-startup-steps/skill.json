@@ -1,0 +1,40 @@
+{
+  "id": "16-opc-startup-steps",
+  "display_name": "AI电商全链路创业方法论",
+  "description": "AI-era e-commerce & cross-border DTC methodology executed as a gated 4-phase workflow (consumer insight → product & brand → site & supply chain → growth) with 15 steps and 14 standardized deliverables, designed for one-person companies. Use when planning or launching an e-commerce brand, doing 跨境选品, building a DTC 独立站 from zero, or AI-assisted product development. Triggers: 电商创业, 选品, DTC品牌, 跨境电商, 独立站起盘, 爆品打造, AI产品开发, 品牌起盘, shopify 建站. Not for day-to-day store operations, debugging, or Amazon/TikTok Shop listing management.",
+  "version": "1.0.0",
+  "tags": [
+    "AI电商",
+    "跨境电商",
+    "DTC",
+    "一人公司",
+    "OPC",
+    "选品",
+    "独立站",
+    "品牌起盘",
+    "方法论",
+    "交付物模板"
+  ],
+  "triggers": [
+    "电商创业",
+    "选品",
+    "跨境选品",
+    "DTC品牌",
+    "跨境电商",
+    "独立站起盘",
+    "shopify 建站",
+    "爆品打造",
+    "AI产品开发",
+    "品牌起盘",
+    "一人公司电商"
+  ],
+  "entry": "SKILL.md",
+  "references": [
+    "references/methodology.md",
+    "references/templates.md",
+    "references/tools.md"
+  ],
+  "allow_implicit_invocation": true,
+  "language": "zh-CN",
+  "updated": "2026-12-03"
+}
