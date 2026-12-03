@@ -16,7 +16,7 @@
 | `text-humanizer` | 文本去AI味 | 对任意文本去 AI 味：扫描并删除 10 类 AI 套路表达，注入真实人声，按三遍流程改写后只交付最终文本；支持语气样本校准与多档改写强度 | 1.1.0 |
 | `astro-site-builder` | Astro建站 | 为交互较少的业务官网做静态建站：路径决策、最小脚手架、组件化、微交互、内容与表单、静态托管；默认零 JS、不上 CMS，按需引入；含可执行初始化脚本与组件模板 | 1.0.0 |
 | `16-opc-startup-steps` | AI电商全链路创业方法论 | 面向一人公司的电商 / 跨境电商四阶段带门禁方法论：消费者洞察 → 产品与品牌 → 阵地与供应链 → 增长，15 个步骤、14 份标准化交付物（T1-T14）；用于品牌起盘、跨境选品、DTC 独立站从零搭建、AI 辅助产品开发 | 1.0.0 |
-| `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在新机器（Windows / Linux / WSL / macOS）部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；覆盖 CPU / GPU / 混合模式选型、GPU 参数坑位、跨网段访问与逐层诊断 | 1.0.0 |
+| `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在新机器（Windows / Linux / WSL / macOS）部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；覆盖 CPU / GPU / 混合模式选型、GPU 参数坑位、跨网段访问与逐层诊断 | 1.0.1 |
 
 新增或改名技能后，必须同步更新本表与 `README.md` 的技能索引。
 
@@ -103,6 +103,7 @@ skills/{skill-id}/
 - `skill-id`：小写字母 / 数字 / 短横线，2～40 字符。
 - `SKILL.md` frontmatter `name` = 目录名 = `skill.json.id`，三处逐字一致。
 - `display_name` 在 `SKILL.md` / `skill.json` / `agents/*.yaml` 中必须一致。
+- `display_name`：以中文可读名为主，允许嵌入产品 / 技术英文专名（如 `Astro`、`Vite`、`MiniCPM-OCR`）；长度 2～20 字，以准确表意为先，不为凑字数缩写。
 - `references/` 只放被 `SKILL.md` 真正引用的文件，不留悬空引用；技能目录内不放二进制与临时文件。
 
 ### 7.2 SKILL.md

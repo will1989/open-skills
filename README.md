@@ -36,7 +36,7 @@ OpenSkills/
 |---|---|---|
 | 技能目录 / `skill.json.id` | 小写字母、数字、短横线，2～40 字符 | `knowledge-video-bgm` |
 | `SKILL.md` frontmatter `name` | 必须与目录名完全一致 | `knowledge-video-bgm` |
-| `display_name` | 中文可读名，2～8 字 | `知识视频配乐` |
+| `display_name` | 以中文可读名为主，可嵌入产品 / 技术英文专名（如 `Astro`、`Vite`、`MiniCPM-OCR`）；2～20 字，以准确表意为先，不为凑字数缩写 | `知识视频配乐`、`Astro建站`、`AI电商全链路创业方法论` |
 | 参考文档 | 小写短横线 `.md`，按用途命名 | `genres.md`、`tracks.md` |
 
 ## 快速开始
@@ -67,7 +67,7 @@ pwsh -File .\scripts\validate-skills.ps1
 | `text-humanizer` | 文本去AI味 | 任意文本去 AI 味：扫描并删除 10 类 AI 套路表达，注入真实人声，三遍流程改写后只交付最终文本；支持语气样本校准、多档改写强度与高风险文本提示 | 1.1.0 |
 | `astro-site-builder` | Astro建站 | 为交互较少的业务官网做静态建站：路径决策、最小脚手架、组件化、微交互、内容与表单、静态托管；默认零 JS、不上 CMS，按需引入；含可执行初始化脚本与组件模板（MIT） | 1.0.0 |
 | `16-opc-startup-steps` | AI电商全链路创业方法论 | 面向一人公司的电商 / 跨境电商四阶段带门禁执行方法论：消费者洞察 → 产品与品牌 → 阵地与供应链 → 增长，共 15 个步骤、14 份标准化交付物（T1-T14）；用于规划或启动电商品牌、跨境选品、从零搭建 DTC 独立站、AI 辅助产品开发 | 1.0.0 |
-| `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在 Windows / Linux / WSL / macOS 新机器部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；含 CPU / GPU / hybrid 模式选型、GPU 参数实测值、跨网段访问与 doctor.sh 逐层诊断 | 1.0.0 |
+| `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在 Windows / Linux / WSL / macOS 新机器部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；含 CPU / GPU / hybrid 模式选型、GPU 参数实测值、跨网段访问与 doctor.sh 逐层诊断 | 1.0.1 |
 
 新增技能后请同步更新本表。
 
@@ -86,4 +86,6 @@ pwsh -File .\scripts\validate-skills.ps1
 
 ## License
 
-内部自研技能集合，默认仅限作者本人及其授权项目使用；单个技能如需对外分发，在该技能 `skill.json` 的 `license` 字段单独声明。
+本仓库以 **MIT License** 开源，详见 [LICENSE](LICENSE)。
+
+单个技能默认沿用仓库的 MIT 许可；若某技能需要不同许可，在该技能 `skill.json` 的 `license` 字段单独声明（当前 `astro-site-builder` 显式标注 `MIT`）。
