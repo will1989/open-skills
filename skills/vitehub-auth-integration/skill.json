@@ -1,0 +1,18 @@
+{
+  "id": "vitehub-auth-integration",
+  "display_name": "ViteHub Auth集成",
+  "description": "为 Vite/Vue/Nuxt 项目接入 ViteHub Auth（Better Auth）：defineAuth 定义、hubAuth 挂载 /api/auth/**、邮箱密码与社交登录、withAuth 路由守卫、useUserSession 会话钩子；当用户要给 ViteHub 全栈项目加登录、注册、会话、鉴权或 Better Auth 集成时使用。使用前须按准备清单核对 Node/pnpm/框架版本、依赖、OAuth 凭证与生产持久化。",
+  "version": "1.2.0",
+  "tags": ["vitehub", "better-auth", "auth", "authentication", "session", "oauth", "vite", "nuxt"],
+  "triggers": ["ViteHub Auth", "defineAuth", "hubAuth", "useUserSession", "withAuth", "Better Auth 集成", "ViteHub 登录", "社交登录", "添加认证", "路由守卫"],
+  "entry": "SKILL.md",
+  "references": [
+    "references/auth-definition.md",
+    "references/providers.md",
+    "references/production.md",
+    "references/mock-oauth.md"
+  ],
+  "allow_implicit_invocation": true,
+  "language": "zh-CN",
+  "updated": "2026-12-10"
+}
