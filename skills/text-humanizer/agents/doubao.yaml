@@ -1,6 +1,6 @@
 interface:
   display_name: "文本去AI味"
-  short_description: "任意文本去 AI 味：删套路表达、注入真实人声，三遍改写后只交付最终文本"
+  short_description: "任意文本去 AI 味：按行文五律删可替换废话与修辞性状语副词，注入真实人声，支持三遍改写与逐段诊断"
   default_prompt: "使用 $text-humanizer 帮我改写……"
 
 policy:
