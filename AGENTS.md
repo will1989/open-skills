@@ -17,6 +17,7 @@
 | `astro-site-builder` | Astro建站 | 为交互较少的业务官网做静态建站：路径决策、最小脚手架、组件化、微交互、内容与表单、静态托管；默认零 JS、不上 CMS，按需引入；含可执行初始化脚本与组件模板 | 1.0.0 |
 | `16-opc-startup-steps` | AI电商全链路创业方法论 | 面向一人公司的电商 / 跨境电商四阶段带门禁方法论：消费者洞察 → 产品与品牌 → 阵地与供应链 → 增长，15 个步骤、14 份标准化交付物（T1-T14）；用于品牌起盘、跨境选品、DTC 独立站从零搭建、AI 辅助产品开发 | 1.0.0 |
 | `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在新机器（Windows / Linux / WSL / macOS）部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；覆盖 CPU / GPU / 混合模式选型、GPU 参数坑位、跨网段访问与逐层诊断 | 1.0.1 |
+| `vitehub-auth-integration` | ViteHub Auth集成 | 为 Vite/Vue/Nuxt 项目接入 ViteHub Auth（Better Auth）：defineAuth 定义、hubAuth 挂载 `/api/auth/**`、邮箱密码与 36 个内置社交登录、withAuth 守卫与 useUserSession 会话；先输出使用前准备清单（环境 / 登录方式 / 上线项）再执行，含本地 Mock OAuth 无凭证方案、完整授权码流程验收标准、生产持久化与排错 | 1.2.0 |
 
 新增或改名技能后，必须同步更新本表与 `README.md` 的技能索引。
 
