@@ -97,6 +97,7 @@
 skills/{skill-id}/
 ├── SKILL.md          # 必需：目标、流程、参数、模板、约束
 ├── skill.json        # 必需：id、显示名、触发词、版本
+├── CHANGELOG.md      # 可选：逐版本变更记录
 ├── references/*.md   # 可选：长资料、词库、对照表
 └── agents/*.yaml     # 可选：各运行时适配
 ```
