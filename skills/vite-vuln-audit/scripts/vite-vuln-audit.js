@@ -10,9 +10,14 @@
  *
  * 用法：
  *   node vite-vuln-audit.js scan  <dir> [--json <file>] [--pretty]
+ *   node vite-vuln-audit.js reach <dir> [--json <file>] [--all] [--max-depth N]
  *   node vite-vuln-audit.js fix   <dir> [--all | --select 1,3 | --project <path>] [--dry-run] [--no-build] [--smoke]
  *   node vite-vuln-audit.js verify <dir> [--json <file>]
  *   node vite-vuln-audit.js selftest
+ *
+ * 两层判定（互不混淆）：
+ *   - exposure（配置层）：checkExposure() 扫 --host/server.host，只说明"命中官方前置条件"，不等于公网可达。
+ *   - reachability（可达性层）：checkReachability() 扫部署配置，判断 dev server 是否进入真实对外链路，分 A/B/C 三级静态证据。
  */
 'use strict';
 
@@ -30,7 +35,8 @@ const ADVISORY_URL = 'https://github.com/vitejs/vite/security/advisories/GHSA-p4
 // 受影响区间（核心版本，含端点）→ 官方修复版本。顺序敏感：从高到低。
 const AFFECTED = [
   { min: '8.3.0', max: '8.3.6', fix: '8.3.7', branch: '8.3.x' },
-  { min: '8.2.0', max: '8.2.4', fix: '8.2.5', branch: '8.2.x' },
+  // 官方公告写 8.2.5，但 npm 从未发布该版本（8.2.4 直接跳到 8.2.6）；实际修复版为 8.2.6
+  { min: '8.2.0', max: '8.2.4', fix: '8.2.6', branch: '8.2.x' },
   { min: '8.0.0', max: '8.1.6', fix: '8.1.7', branch: '8.0.x–8.1.x' },
   { min: '7.0.0', max: '7.3.7', fix: '7.3.8', branch: '7.x' },
   { min: '4.0.0', max: '6.4.5', fix: '6.4.6', branch: '4.x–6.x' },
@@ -245,7 +251,190 @@ function checkExposure(dir, pkg) {
       if (/--host\s+0\.0\.0\.0/.test(fs.readFileSync(df, 'utf8'))) signals.push('Dockerfile 使用 --host 0.0.0.0');
     } catch { /* ignore */ }
   }
-  return { level: signals.length ? 'network-exposed' : 'not-detected', signals };
+  // 配置层命中：仅说明"显式暴露 dev server"，不等同公网可达。真实可达性用 checkReachability() 另评。
+  return { level: signals.length ? 'config-matched' : 'not-detected', signals };
+}
+
+// ---------------------------------------------------------------------------
+// 可达性层（静态证据）：dev server 是否进入真实对外链路，分 A/B/C 三级。
+// 这是启发式证据分级，只能说明"仓库配置里有没有对外入口"，证不了公网 IP/安全组/NAT。
+// ---------------------------------------------------------------------------
+
+/** vite dev server 的默认/常见端口；后端网关端口(如 35002/35003)不算 —— 反误报核心 */
+const VITE_DEV_PORT_RE = /:?(?:51\d{2}|3000|5173|5174|8080)\b/;
+/** 后端服务网关特征：命中则 proxy 是转发到 API，不是 dev server */
+const BACKEND_GATEWAY_RE = /(svc\.cluster\.local|gateway-java|dev\.local\.com|:35\d{3}\b|:9\d{3}\b)/i;
+/** 隧道配置文件名（公网可达强证据） */
+const TUNNEL_FILE_RE = /^(ngrok|frpc?|cloudflared|cloudflare-tunnel|localtunnel|\.ngrok)/i;
+/** 云 IDE / 端口转发配置 */
+const CLOUD_IDE_RE = /(devcontainer|codespace|gitpod|cloud9|replit|stackblitz|webcontainer)/i;
+/**
+ * 企业业务目录启发式（可按团队目录结构调整）：命中则视为真实业务系统而非本地 demo。
+ * 这是启发式信号，作为"有多环境发布/后端网关反代"之外的补充判据。
+ */
+const ENTERPRISE_DIR_HINTS = /(^|[\\/])(ui-web|aggpay|framework|junnet|yudao|huiwork|merch|admin-ui)([\\/]|$)/i;
+
+/**
+ * 判定一行 proxy_pass / upstream 是否指向 vite dev server（纯函数，便于自检）。
+ * 反误报：后端网关(35002/svc.cluster.local/dev.local.com) 不算；仅端口匹配才算。
+ */
+function isViteDevProxy(line) {
+  if (BACKEND_GATEWAY_RE.test(line)) return false; // 后端网关优先排除
+  return VITE_DEV_PORT_RE.test(line);
+}
+
+/**
+ * 判定 Dockerfile 内容是否"以 dev server 启动"（纯函数）。
+ * 反误报：FROM nginx + ADD dist（即使文件名叫 Dockerfile.dev）是静态托管，不算。
+ * 只有 CMD/ENTRYPOINT 里出现 vite / npm run dev / pnpm dev 等才算。
+ */
+function dockerfileRunsDev(content) {
+  // 兼容 shell 格式（npm run dev）与 JSON 数组格式（["npm","run","dev"]）：
+  // 去掉引号和逗号后再匹配，避免 "npm","run","dev" 被标点隔断。
+  const cmds = content.split(/\r?\n/).filter(l => /^\s*(CMD|ENTRYPOINT)\s/i.test(l));
+  return cmds.some(l => {
+    const norm = l.replace(/["'`,\[\]]/g, ' ').replace(/\s+/g, ' ');
+    return /vite(\s|$|--)|npm\s+run\s+dev|pnpm\s+(run\s+)?dev|yarn\s+dev|bun\s+run\s+dev/i.test(norm);
+  });
+}
+
+/** 递归列出 dir 下、深度 <= max、匹配 include 的文件相对路径（跳过依赖/构建目录） */
+function listFiles(dir, max, include, acc, depth) {
+  acc = acc || []; depth = depth || 0;
+  if (depth > max) return acc;
+  let ents;
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return acc; }
+  for (const e of ents) {
+    if (SKIP_DIRS.has(e.name) || e.name.startsWith('.')) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) listFiles(full, max, include, acc, depth + 1);
+    else if (e.isFile() && include.test(e.name)) acc.push({ name: e.name, full, rel: path.relative(dir, full).replace(/\\/g, '/') });
+  }
+  return acc;
+}
+
+/**
+ * 检查单项目可达性（只读部署配置）。
+ * @returns {{tier:0|1|2, tierLabel:string, priority:string, reason:string,
+ *            evidence:string[], devServerInDocker:boolean, nginxProxyToVite:boolean,
+ *            publicTunnel:boolean, cloudIde:boolean, enterpriseOps:boolean}}
+ */
+function checkReachability(dir) {
+  const evidence = [];
+  let devServerInDocker = false, nginxProxyToVite = false, publicTunnel = false, cloudIde = false, enterpriseOps = false;
+
+  // 1) Dockerfile*：CMD 是否以 dev server 启动
+  const dfiles = listFiles(dir, 3, /^Dockerfile/i);
+  for (const f of dfiles) {
+    let txt = '';
+    try { txt = fs.readFileSync(f.full, 'utf8'); } catch (_) { continue; }
+    if (dockerfileRunsDev(txt)) {
+      devServerInDocker = true;
+      const cmds = txt.split(/\r?\n/).filter(l => /^\s*(CMD|ENTRYPOINT)\s/i.test(l)).map(l => l.trim());
+      evidence.push('Dockerfile 以 dev server 启动：' + f.rel + ' → ' + JSON.stringify(cmds));
+    }
+  }
+
+  // 2) nginx *.conf：proxy_pass 是否指向 vite dev 端口（反误报后端网关）
+  const confs = listFiles(dir, 4, /\.conf$/i).concat(listFiles(dir, 3, /^nginx/i));
+  let nginxProxyCount = 0, backendGatewayCount = 0;
+  const seenConf = new Set();
+  for (const f of confs) {
+    if (seenConf.has(f.full)) continue; seenConf.add(f.full);
+    let txt = '';
+    try { txt = fs.readFileSync(f.full, 'utf8'); } catch (_) { continue; }
+    for (const line of txt.split(/\r?\n/)) {
+      if (!/proxy_pass|upstream/i.test(line)) continue;
+      if (BACKEND_GATEWAY_RE.test(line)) { backendGatewayCount++; continue; }
+      if (isViteDevProxy(line)) {
+        nginxProxyToVite = true;
+        evidence.push('nginx 反代到 vite 端口：' + f.rel + ' → ' + line.trim().slice(0, 120));
+      }
+    }
+  }
+
+  // 3) 公网隧道 / 云 IDE 端口转发配置。
+  //    隧道配置文件存在即强证据（排除 lock 文件的 hash 误报）。
+  //    云 IDE 必须含真实端口暴露配置（open-preview/ports/forwardPorts）才算 —— 避免空占位模板误报。
+  const rootEnts = [];
+  try { rootEnts.push(...fs.readdirSync(dir)); } catch (_) {}
+  for (const name of rootEnts) {
+    if (TUNNEL_FILE_RE.test(name) && !/lock/i.test(name)) { publicTunnel = true; evidence.push('公网隧道配置：' + name); }
+  }
+  for (const f of listFiles(dir, 3, /devcontainer\.json$|\.gitpod\.ya?ml$/i)) {
+    let cfg = '';
+    try { cfg = fs.readFileSync(f.full, 'utf8'); } catch (_) { continue; }
+    if (/(open-preview|forwardPorts|^\s*ports\s*:|onOpen|preview)/im.test(cfg)) {
+      cloudIde = true;
+      evidence.push('云 IDE 端口转发配置（dev server 端口开到公网预览）：' + f.rel);
+    }
+  }
+  // 根目录的云 IDE 目录名（如 .devcontainer/）但需其下有配置
+  for (const name of rootEnts) {
+    if (CLOUD_IDE_RE.test(name) && name.startsWith('.')) {
+      const sub = listFiles(path.join(dir, name), 2, /\.json$|\.ya?ml$/i);
+      if (sub.length) { /* 具体内容判定已在上面覆盖，这里仅避免遗漏目录名信号 */ }
+    }
+  }
+
+  // 4) 企业运维痕迹：多环境发布 / 后端网关 / 企业业务目录（说明是真实业务系统，dev 仅本地/内网联调）
+  const dirHint = ENTERPRISE_DIR_HINTS.test(dir);
+  // 后端网关反代单独不足以断定"企业系统"（本地 demo 也会 proxy 到后端）；须与多环境 Dockerfile
+  // 或企业业务目录共现。避免 trap：仅有 1 条 proxy_pass 到 dev.local.com:35003 的 demo 被误升 B。
+  if (dfiles.length >= 3) enterpriseOps = true;
+  if (dirHint) enterpriseOps = true;
+  if (backendGatewayCount > 0 && (dfiles.length >= 2 || dirHint)) enterpriseOps = true;
+  if (enterpriseOps) {
+    const parts = [];
+    if (dfiles.length >= 3) parts.push(dfiles.length + ' 份 Dockerfile 多环境发布');
+    if (backendGatewayCount > 0) parts.push('后端网关反代 ' + backendGatewayCount + ' 处');
+    if (dirHint) parts.push('企业业务目录');
+    evidence.push('企业业务系统（' + parts.join(' / ') + '），生产走 build+nginx 静态托管，dev server 仅本地/内网联调');
+  }
+
+  let tier, tierLabel, priority, reason;
+  if (devServerInDocker || nginxProxyToVite || publicTunnel || cloudIde) {
+    tier = 0; tierLabel = 'A'; priority = 'P0 紧急';
+    reason = '静态证据显示 dev server 进入容器/反代/隧道/云 IDE 等对外链路';
+  } else if (enterpriseOps) {
+    tier = 1; tierLabel = 'B'; priority = 'P1 中优先';
+    reason = '企业多环境系统；dev server 仅本地/内网联调，生产是 build+nginx 静态托管';
+  } else {
+    tier = 2; tierLabel = 'C'; priority = 'P2 低优先';
+    reason = '未发现容器/反代/隧道/云 IDE 对外链路，dev server 仅本地或局域网联调';
+  }
+  return { tier, tierLabel, priority, reason, evidence, devServerInDocker, nginxProxyToVite, publicTunnel, cloudIde, enterpriseOps, dockerfiles: dfiles.map(f => f.rel) };
+}
+
+/**
+ * 对整个 scan 报告做可达性分级，只处理受影响项目。
+ * @returns 带 reachability 的报告 + 三级统计
+ */
+function reachFromScan(report, opts = {}) {
+  let targets = report.projects.filter(p => p.verdict.vulnerable === true);
+  if (opts.vueOnly) targets = targets.filter(p => p.isVue);
+  const rows = targets.map(p => {
+    const r = checkReachability(p.dir);
+    return {
+      name: p.name, dir: p.dir, version: p.installedVersion, target: p.verdict.target,
+      risk: p.verdict.risk, tier: r.tier, tierLabel: r.tierLabel, priority: r.priority,
+      reason: r.reason, evidence: r.evidence, devServerInDocker: r.devServerInDocker,
+      nginxProxyToVite: r.nginxProxyToVite, publicTunnel: r.publicTunnel,
+      cloudIde: r.cloudIde, enterpriseOps: r.enterpriseOps,
+      configMatched: !!(p.exposure && p.exposure.level !== 'not-detected'),
+      signals: (p.exposure && p.exposure.signals) || [],
+    };
+  });
+  const summary = { A: 0, B: 0, C: 0 };
+  rows.forEach(r => summary[r.tierLabel]++);
+  return {
+    meta: {
+      advisory: ADVISORY_ID, root: report.meta.root, reachedAt: new Date().toISOString(),
+      analyzed: targets.length,
+      caveat: '静态证据分级，只能反映仓库配置里有无对外入口；证不了公网 IP/安全组/NAT，也不能替代运行时网络核查。',
+    },
+    summary, rows,
+  };
 }
 
 function inspectProject(dir) {
@@ -295,7 +484,9 @@ function scan(root, opts = {}) {
         vulnerable: vulnerable.length,
         safe: projects.filter(p => p.verdict.vulnerable === false).length,
         unknown: projects.filter(p => p.verdict.vulnerable === null).length,
-        networkExposed: vulnerable.filter(p => p.exposure.level === 'network-exposed').length,
+        // 配置层命中数（仅说明显式 --host/server.host，非公网可达；真实可达性用 reach 子命令另评）
+        configMatched: vulnerable.filter(p => p.exposure.level === 'config-matched' || p.exposure.level === 'network-exposed').length,
+        networkExposed: vulnerable.filter(p => p.exposure.level === 'network-exposed').length, // 兼容旧字段名
       },
     },
     projects,
@@ -490,7 +681,7 @@ function printScan(report) {
   console.log('扫描根目录：' + report.meta.root);
   console.log('时间：' + report.meta.scannedAt);
   console.log('统计：vite 项目 ' + t.viteProjects + '（Vue ' + t.vueProjects + '） | 受影响 ' + t.vulnerable +
-    ' | 安全 ' + t.safe + ' | 未知 ' + t.unknown + ' | 暴露到网络 ' + t.networkExposed + '\n');
+    ' | 安全 ' + t.safe + ' | 未知 ' + t.unknown + ' | 配置层命中 ' + t.configMatched + '\n');
   if (!report.projects.length) {
     console.log('未发现任何依赖 vite 的项目。');
     return;
@@ -503,12 +694,39 @@ function printScan(report) {
     console.log('   版本：' + (p.installedVersion || '未知') + '（来源 ' + p.versionSource + (p.approx ? '，近似' : '') + '）' +
       ' | 声明：' + p.declared + ' | 包管理器：' + p.pm);
     console.log('   判定：' + v.reason + (v.target ? ' → 建议升级 ' + v.target + '（风险 ' + riskLabel(v.risk) + '）' : ''));
-    if (p.exposure.level === 'network-exposed') {
-      console.log('   ⚠ 满足利用条件（dev server 暴露到网络）：' + p.exposure.signals.join('；'));
+    if (p.exposure.level === 'config-matched' || p.exposure.level === 'network-exposed') {
+      console.log('   ⚠ 配置层命中（显式 --host/server.host，非仅 localhost；非公网可达判定）：' + p.exposure.signals.join('；'));
     }
   });
-  console.log('\n提示：仅监听 localhost 的 dev server 不满足利用条件；vite build 产物不受该漏洞直接影响。');
+  console.log('\n提示：官方唯一前置条件是「显式 --host / server.host（非仅 localhost）」，这是配置层判定，');
+  console.log('      不等同于「公网可达」——真实风险还取决于谁能连到该端口（局域网/Docker/隧道内均算命中）。');
+  console.log('      仅监听 localhost 与 vite build 产物均不在公告影响范围内。');
   console.log('官方公告：' + ADVISORY_URL);
+}
+
+function printReach(report) {
+  const m = report.meta;
+  const tiers = [
+    { label: 'A', name: '公网/对外链路直达 dev server', s: 'P0 紧急' },
+    { label: 'B', name: '企业内网 / 多环境系统', s: 'P1 中优先' },
+    { label: 'C', name: '本地 / 联调 Demo', s: 'P2 低优先' },
+  ];
+  console.log('\n=== 受影响项目「静态可达性」分级（' + ADVISORY_ID + '）===');
+  console.log('根目录：' + m.root + ' | 分析对象：' + m.analyzed + ' 个受影响项目');
+  console.log('分级：A ' + report.summary.A + ' | B ' + report.summary.B + ' | C ' + report.summary.C);
+  for (const t of tiers) {
+    const rows = report.rows.filter(r => r.tierLabel === t.label);
+    if (!rows.length) continue;
+    console.log('\n----- ' + t.label + ' 档：' + t.name + '（' + t.s + '，' + rows.length + ' 个）-----');
+    rows.forEach((r, i) => {
+      console.log((i + 1) + '. ' + r.name + ' | ' + (r.version || '?') + ' → ' + r.target + ' | 风险 ' + riskLabel(r.risk));
+      console.log('   ' + r.dir);
+      if (r.evidence.length) r.evidence.forEach(e => console.log('   · ' + e));
+      else console.log('   · ' + r.reason);
+    });
+  }
+  console.log('\n⚠ 边界：' + m.caveat);
+  console.log('   修复优先级建议：A 档立即处理；B 档纳入计划升级；C 档可延后。所有档位均建议关闭不必要的 host 绑定。');
 }
 
 function printFix(results) {
@@ -546,7 +764,7 @@ async function promptSelect(items) {
 function selftest() {
   const cases = [
     ['8.3.6', true, '8.3.7', 'low'],
-    ['8.2.4', true, '8.2.5', 'low'],
+    ['8.2.4', true, '8.2.6', 'low'],
     ['8.1.6', true, '8.1.7', 'low'],
     ['8.0.0', true, '8.1.7', 'medium'],
     ['7.3.7', true, '7.3.8', 'low'],
@@ -556,7 +774,7 @@ function selftest() {
     ['5.4.10', true, '6.4.6', 'high'],
     ['4.5.0', true, '6.4.6', 'high'],
     ['8.3.7', false, null, null],
-    ['8.2.5', false, null, null],
+    ['8.2.6', false, null, null],
     ['7.3.8', false, null, null],
     ['6.4.6', false, null, null],
     ['3.2.0', false, null, null],
@@ -574,6 +792,44 @@ function selftest() {
   // parseIndices
   const pi = parseIndices('1,2-3', 5).join(',');
   if (pi === '1,2,3') pass++; else { fail++; console.log('FAIL parseIndices: ' + pi); }
+
+  // ---- 可达性层 / 反误报规则 ----
+  // isViteDevProxy：真 vite 端口应命中
+  const proxyYes = [
+    'proxy_pass http://localhost:5173;',
+    'proxy_pass http://127.0.0.1:3000',
+    'proxy_pass http://host.docker.internal:5174/;',
+  ];
+  for (const line of proxyYes) {
+    if (isViteDevProxy(line)) pass++; else { fail++; console.log('FAIL isViteDevProxy(应命中): ' + line); }
+  }
+  // isViteDevProxy：后端网关必须排除（反误报核心）
+  const proxyNo = [
+    'proxy_pass http://gateway-java-admin.gateway-java.svc.cluster.local:35002/;',
+    'proxy_pass http://dev.local.com:35003;',
+    'proxy_pass http://192.168.100.190:9300',
+    'proxy_pass http://api.internal:8081',
+  ];
+  for (const line of proxyNo) {
+    if (!isViteDevProxy(line)) pass++; else { fail++; console.log('FAIL isViteDevProxy(应排除): ' + line); }
+  }
+  // dockerfileRunsDev：CMD vite / npm run dev 命中
+  const dockerYes = [
+    'FROM node:20\nCMD ["npm","run","dev"]',
+    'FROM node:20\nENTRYPOINT pnpm dev --host 0.0.0.0',
+    'FROM node\nCMD vite --host 0.0.0.0',
+  ];
+  for (const c of dockerYes) {
+    if (dockerfileRunsDev(c)) pass++; else { fail++; console.log('FAIL dockerfileRunsDev(应命中): ' + c); }
+  }
+  // dockerfileRunsDev：FROM nginx + ADD dist 即使文件名叫 Dockerfile.dev 也不算（反误报核心）
+  const dockerNo = [
+    'FROM nginx\nADD dist /usr/share/nginx/html\nCMD ["nginx","-g","daemon off;"]\nEXPOSE 80',
+    'FROM nginx:alpine\nCOPY dist/ /usr/share/nginx/html/\nEXPOSE 80 443',
+  ];
+  for (const c of dockerNo) {
+    if (!dockerfileRunsDev(c)) pass++; else { fail++; console.log('FAIL dockerfileRunsDev(应排除静态托管): ' + c); }
+  }
   console.log('selftest：' + pass + ' 通过，' + fail + ' 失败');
   return fail === 0;
 }
@@ -601,6 +857,7 @@ async function main(argv) {
   if (!cmd || ['help', '-h', '--help'].includes(cmd)) {
     console.log('用法：');
     console.log('  scan   <dir> [--json <file>] [--max-depth N]');
+    console.log('  reach  <dir> [--vue-only] [--json <file>] [--max-depth N]  # 受影响项目静态可达性 A/B/C 分级');
     console.log('  fix    <dir> [--all | --select 1,3 | --project <path>] [--dry-run] [--no-build] [--smoke] [--backup-root <dir>] [--json <file>]');
     console.log('  verify <dir> [--json <file>]');
     console.log('  selftest');
@@ -615,6 +872,14 @@ async function main(argv) {
     const report = scan(dir, { maxDepth: f.max_depth ? +f.max_depth : 8 });
     printScan(report);
     writeJson(f.json, report);
+    return;
+  }
+
+  if (cmd === 'reach') {
+    const report = scan(dir, { maxDepth: f.max_depth ? +f.max_depth : 8 });
+    const reach = reachFromScan(report, { vueOnly: !!f.vue_only });
+    printReach(reach);
+    writeJson(f.json, reach);
     return;
   }
 
@@ -660,6 +925,7 @@ module.exports = {
   ADVISORY_ID, AFFECTED, parseCore, compareVersions, inRange,
   resolveFix, rewriteViteVersion, parseIndices, findProjects,
   detectPackageManager, getInstalledVersion, inspectProject, scan, fixProject, selftest,
+  checkExposure, isViteDevProxy, dockerfileRunsDev, checkReachability, reachFromScan, printReach,
 };
 
 if (require.main === module) {
