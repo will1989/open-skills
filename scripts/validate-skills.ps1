@@ -10,6 +10,7 @@
       4. skill.json 的 id 等于目录名，必填字段非空
       5. display_name 在 SKILL.md / skill.json / agents/*.yaml 中一致
       6. skill.json.references 与 SKILL.md 正文提到的 references/*.md 真实存在
+      7. CHANGELOG.md 若存在，须登记 skill.json.version 当前版本（缺失该文件仅警告，不阻断）
 
     有任何错误时退出码为 1。
 
@@ -149,6 +150,19 @@ foreach ($dir in $skillDirs) {
 
         if ([string]::IsNullOrWhiteSpace([string]$meta.updated)) {
             $warnings += "[$rel] skill.json 缺少 updated 字段"
+        }
+
+        # CHANGELOG 增量校验：文件存在时，当前版本必须已登记；文件缺失仅提示不阻断
+        $changelogPath = Join-Path $dir.FullName 'CHANGELOG.md'
+        if (Test-Path -LiteralPath $changelogPath) {
+            $changelogRaw = Get-Content -LiteralPath $changelogPath -Raw -Encoding UTF8
+            $currentVersion = [string]$meta.version
+            if (-not [string]::IsNullOrWhiteSpace($currentVersion) -and $changelogRaw -notmatch [regex]::Escape($currentVersion)) {
+                $warnings += "[$rel] CHANGELOG.md 未登记当前版本 $currentVersion"
+            }
+        } elseif ([string]$meta.version -ne '1.0.0') {
+            # 首版（1.0.0）允许暂无日志；升过版本却缺日志属历史欠账，提示但不阻断
+            $warnings += "[$rel] 版本 $($meta.version) 缺 CHANGELOG.md（版本变更时必需，请补记）"
         }
     }
 

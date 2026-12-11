@@ -20,7 +20,7 @@ OpenSkills/
 │   └── {skill-id}/               # 技能 ID，小写短横线命名
 │       ├── SKILL.md              # 【强制】技能主定义：目标、流程、参数、模板、约束
 │       ├── skill.json            # 【强制】技能元数据：id、名称、标签、触发描述、版本
-│       ├── CHANGELOG.md          # 可选：逐版本变更记录
+│       ├── CHANGELOG.md          # 版本有变更时必需：逐版本变更记录（新建技能可暂缺）
 │       ├── references/           # 可选：附属参考文档、词库、对照表
 │       │   └── *.md
 │       └── agents/               # 可选：各运行时适配配置
@@ -71,7 +71,7 @@ pwsh -File .\scripts\validate-skills.ps1
 | `deploy-minicpm-ocr-service` | MiniCPM-OCR部署 | 在 Windows / Linux / WSL / macOS 新机器部署 MiniCPM-OCR 服务（llama.cpp 双后端 + Python 网关 + 浏览器测试台）；含 CPU / GPU / hybrid 模式选型、GPU 参数实测值、跨网段访问与 doctor.sh 逐层诊断 | 1.0.1 |
 | `vitehub-auth-integration` | ViteHub Auth集成 | 为 Vite/Vue/Nuxt 项目接入 ViteHub Auth（Better Auth）：defineAuth 定义、hubAuth 挂载 `/api/auth/**`、邮箱密码与社交登录、withAuth 路由守卫与 useUserSession 会话钩子；先输出三档准备清单，附 36 个内置 provider 清单、无真实凭证时的本地 Mock OAuth 完整方案与端到端验收、生产持久化与错误码速查（MIT） | 1.2.0 |
 
-新增技能后请同步更新本表。技能的逐版本变更见各技能目录下的 `CHANGELOG.md`（如 [text-humanizer](skills/text-humanizer/CHANGELOG.md)）。
+新增技能后请同步更新本表。**每次技能版本变更必须在其 `CHANGELOG.md` 顶部追加一条记录**（写明为什么改 / 新增 / 变更 / 边界 / 发布），新建技能首版可暂无该文件。格式参照 `skills/text-humanizer/CHANGELOG.md`。已有变更记录：[vite-vuln-audit](skills/vite-vuln-audit/CHANGELOG.md)、[text-humanizer](skills/text-humanizer/CHANGELOG.md)。
 
 ## 技能装载位置
 

@@ -97,7 +97,7 @@
 skills/{skill-id}/
 ├── SKILL.md          # 必需：目标、流程、参数、模板、约束
 ├── skill.json        # 必需：id、显示名、触发词、版本
-├── CHANGELOG.md      # 可选：逐版本变更记录
+├── CHANGELOG.md      # 版本有变更时必需：逐版本变更记录（新建技能可暂缺）
 ├── references/*.md   # 可选：长资料、词库、对照表
 └── agents/*.yaml     # 可选：各运行时适配
 ```
@@ -144,6 +144,8 @@ pwsh -File .\scripts\new-skill.ps1 -Id my-skill -DisplayName "我的技能" -Des
 
 1. 生成骨架 → 2. 写 `SKILL.md` 核心原则与工作流程 → 3. 长资料下沉到 `references/` → 4. 填 `skill.json` → 5. 需要时补 `agents/` 适配 → 6. 更新本文件注册表与 README 索引 → 7. 跑校验。
 
+新建技能 `CHANGELOG.md` 可缺省（首版即 1.0.0）；从第二个版本起必须建立并逐次追加。
+
 ### 7.5 校验与提交
 
 ```powershell
@@ -156,3 +158,6 @@ pwsh -File .\scripts\validate-skills.ps1
 
 - 语义变更（流程、参数、输出结构）→ 升 `minor` 或 `major`；文字修订与参考文档补充 → 升 `patch`。
 - 每次变更同步 `skill.json.version`、`skill.json.updated`、`README.md` 技能索引。
+- **每次版本变更必须在 `skills/{skill-id}/CHANGELOG.md` 顶部新增一条记录**（新建技能允许首版暂无该文件）。格式参照 `skills/text-humanizer/CHANGELOG.md`：标题 `# <skill-id> 变更记录`，每版本 `## x.y.z — YYYY-MM-DD`，正文含「为什么改 / 新增 / 变更 / 边界 / 发布」小节（无对应内容的小节可省略，但「为什么改」与「发布」保留）。
+- `CHANGELOG.md` 只允许追加，不回写历史版本条目；记录中的版本号须与 `skill.json.version` 一致，校验脚本会检查当前版本是否已登记。
+- 只改索引、规范等仓库级文件不涉及技能版本时，无需改技能的 `CHANGELOG.md`。
