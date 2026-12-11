@@ -38,7 +38,7 @@
 ### 发布
 
 - selftest：40 通过 / 0 失败。
-- 源目录 `E:\Font-End-Projects\OpenSkills\skills\vite-vuln-audit` 的另一个会话中完成优化，手动同步 4 个文件（SKILL.md / skill.json / references/vulnerability-data.md / scripts/vite-vuln-audit.js）到仓库，CHANGELOG.md 保留仓库版本并追加本条。
+- 本技能在另一工作副本中完成优化后，手动同步 4 个文件（SKILL.md / skill.json / references/vulnerability-data.md / scripts/vite-vuln-audit.js）回仓库；CHANGELOG.md 保留仓库版本并追加本条。
 - 提交与推送：见本节下方提交记录。
 
 ## 1.1.0 — 2026-12-11
