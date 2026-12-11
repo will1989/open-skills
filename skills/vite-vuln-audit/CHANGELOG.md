@@ -7,14 +7,14 @@
 两个问题：
 
 1. 多个项目里存在 `.gitpod.yml` / `.devcontainer/devcontainer.json` 这类**隐藏文件/目录**，通用文件遍历 `listFiles()` 会因 dot 过滤跳过它们。结果真实配置了 gitpod `open-preview` 公网预览的项目没被识别成 A 档，被误降到 C 档——可达性分级漏判了最该紧急处理的一类。
-2. 扫描结果缺少"这个项目是不是自己负责维护的资产"这一维度。企业目录下大量放着 fork 自开源或外部拉取的参考代码（`vue-vben-admin` 等），它们 git origin 是公网、带 LICENSE，但可能已是生产资产；也可能是纯参考、不该由用户修。一刀切按目录或按来源过滤都会误伤，需要把判断权留给用户。
+2. 扫描结果缺少"这个项目是不是自己负责维护的资产"这一维度。企业目录下大量放着 fork 自开源或外部拉取的参考代码，它们 git origin 是公网、带 LICENSE，但可能已是生产资产；也可能是纯参考、不该由用户修。一刀切按目录或按来源过滤都会误伤，需要把判断权留给用户。
 
 ### 新增
 
 - **`origin` 来源归属字段**（`reach` 输出）：与 A/B/C 可达性分级**正交**的辅助标签，分 `enterprise`（企业内网仓库）/ `external`（外部开源仓库）/ `unknown`（证据不足），附 `originLabel` / `originEvidence` / `remote`。`meta.originSummary` 给三级统计。
 - **`detectOrigin()` 判定逻辑**，优先级从高到低：
   - git origin 命中公网托管域名（`PUBLIC_HOST_RE`：github.com / gitee.com / gitlab.com / bitbucket.org / coding.net / gitea / codeberg.org / csdn.net）→ `external`，**不看目录**（企业目录下也常放外部开源参考代码）；
-  - 命中内网 IP / 内网域名（`INTERNAL_HOST_RE`：10./172.16-31./192.168.、localhost、`*.local/lan/corp/internal`、内网/intranet/oa.）→ `enterprise`；
+  - 命中内网 IP / 内网域名（`INTERNAL_HOST_RE`：RFC1918 私有地址段、localhost、常见内网域名后缀）→ `enterprise`；
   - 无 git：外部拉取区（`EXTERNAL_DIR_RE`：my-projects / demo / playground / reference / vendor）→ `external`；企业业务目录 → `enterprise`；根目录有 LICENSE → `external` 弱判；都不满足 → `unknown`。
   - monorepo 子包无独立 git 时，`git remote get-url origin` 会向上继承父仓库 remote，能正确标注子包归属。
 - **`listCloudIdeFiles()` 专项扫描**：只认云 IDE 配置文件名（`.gitpod.yml` / `devcontainer.json` / `.replit` / `.stackblitzrc` / `cloud9.yml` 等），目录仅递归云 IDE 相关隐藏目录（`.devcontainer/` 等），仍用 `SKIP_DIRS` 排除 `.git` / `node_modules`，不再依赖会被 dot 过滤的 `listFiles()`。
@@ -55,7 +55,7 @@
 
 - **`reach` 子命令**：对受影响项目做静态可达性 A/B/C 分级并附逐项证据（文件路径 + 配置行）。A 档 P0 紧急（进入容器 CMD / nginx 反代 / 公网隧道 / 云 IDE），B 档 P1 中优先（企业多环境，生产走 build + nginx 静态托管），C 档 P2 低优先（本地 / Demo 无对外链路）。默认不主动跑，用户追问"是否公网可达 / 哪些紧急"时执行。参数 `vue_only` 支持只分析 Vue 项目。
 - **反误报规则**，固化在 `isViteDevProxy()` / `dockerfileRunsDev()` 及 selftest 断言中：
-  - 后端网关端口（35002 / 35003）、`svc.cluster.local`、`dev.local.com` 不算 vite dev server；
+  - 后端网关端口与内网服务域名不算 vite dev server；
   - `FROM nginx + ADD dist` 即使文件名叫 `Dockerfile.dev` 也是静态托管，不算 dev 对外；
   - lock 文件里的 sha512 完整性哈希含 `frp` 等子串不算隧道配置；
   - 空占位云 IDE 配置（无 `ports` / `open-preview` / `forwardPorts`）不算 A 档；
