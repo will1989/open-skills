@@ -1,5 +1,46 @@
 # vite-vuln-audit 变更记录
 
+## 1.2.0 — 2026-12-11
+
+### 为什么改
+
+两个问题：
+
+1. 多个项目里存在 `.gitpod.yml` / `.devcontainer/devcontainer.json` 这类**隐藏文件/目录**，通用文件遍历 `listFiles()` 会因 dot 过滤跳过它们。结果真实配置了 gitpod `open-preview` 公网预览的项目没被识别成 A 档，被误降到 C 档——可达性分级漏判了最该紧急处理的一类。
+2. 扫描结果缺少"这个项目是不是自己负责维护的资产"这一维度。企业目录下大量放着 fork 自开源或外部拉取的参考代码（`vue-vben-admin` 等），它们 git origin 是公网、带 LICENSE，但可能已是生产资产；也可能是纯参考、不该由用户修。一刀切按目录或按来源过滤都会误伤，需要把判断权留给用户。
+
+### 新增
+
+- **`origin` 来源归属字段**（`reach` 输出）：与 A/B/C 可达性分级**正交**的辅助标签，分 `enterprise`（企业内网仓库）/ `external`（外部开源仓库）/ `unknown`（证据不足），附 `originLabel` / `originEvidence` / `remote`。`meta.originSummary` 给三级统计。
+- **`detectOrigin()` 判定逻辑**，优先级从高到低：
+  - git origin 命中公网托管域名（`PUBLIC_HOST_RE`：github.com / gitee.com / gitlab.com / bitbucket.org / coding.net / gitea / codeberg.org / csdn.net）→ `external`，**不看目录**（企业目录下也常放外部开源参考代码）；
+  - 命中内网 IP / 内网域名（`INTERNAL_HOST_RE`：10./172.16-31./192.168.、localhost、`*.local/lan/corp/internal`、内网/intranet/oa.）→ `enterprise`；
+  - 无 git：外部拉取区（`EXTERNAL_DIR_RE`：my-projects / demo / playground / reference / vendor）→ `external`；企业业务目录 → `enterprise`；根目录有 LICENSE → `external` 弱判；都不满足 → `unknown`。
+  - monorepo 子包无独立 git 时，`git remote get-url origin` 会向上继承父仓库 remote，能正确标注子包归属。
+- **`listCloudIdeFiles()` 专项扫描**：只认云 IDE 配置文件名（`.gitpod.yml` / `devcontainer.json` / `.replit` / `.stackblitzrc` / `cloud9.yml` 等），目录仅递归云 IDE 相关隐藏目录（`.devcontainer/` 等），仍用 `SKIP_DIRS` 排除 `.git` / `node_modules`，不再依赖会被 dot 过滤的 `listFiles()`。
+- **输出增强**：`reach` 清单每行附来源归属与证据；A 档且 `external` 的项目追加提示——"若仅参考/二开、未纳入自身运维可忽略；若已作为自有资产部署请照常升级"；新增来源统计行与 `originNote` 说明。
+- selftest 断言由 29 项增至 **40 项**：新增隐藏 `.gitpod.yml` 扫描与 A 档回归断言、公网/内网 host 正则断言、无 git 的四种 fallback 归属断言。
+
+### 变更
+
+- 核心原则从"两层判定"改为"三层判定"（`exposure` / `reachability` / `origin`），明确 `origin` 只贴标签、不改变分级、不自动降级或剔除。
+- 工作流步骤 5 扩展为"可达性分级 + 来源归属"；子命令表同步 `reach` 说明与 `selftest` 断言数（29→40）。
+- 边界约束新增两条：「隐藏文件必须扫到」（勿回退为通用遍历）与「来源归属的判据与边界」。
+- 输出模板「可达性报告」新增来源归属列、来源统计行与分级建议调整（先修 A 档 `enterprise`，A 档 `external` 交用户判断）；关键认知补"可达 ≠ 该修"。
+- 强制提示新增 `origin` 是辅助标签的免责声明。
+- `references/vulnerability-data.md`：6.2 反误报规则补「隐藏文件必须专项扫描」；新增第 7 节「来源归属判定」（判定规则表、为什么不自动过滤 external、实现位置）；原「数据来源」顺延为第 8 节。
+- `skill.json`：version `1.1.0` → `1.2.0`，updated `2026-12-11`，description 补来源归属说明，新增触发词「哪些是外部仓库拉的项目」。
+
+### 边界
+
+`origin` 是**辅助标签**，不是"是否需要修"的判定：企业项目可能 fork 自开源（git 为公网、带 LICENSE），外部项目也可能已被纳入自有运维。标记 `external` 只提示、不自动降级或剔除，最终由用户决定。可达性分级仍是静态启发式，证不了公网 IP / 安全组 / NAT。
+
+### 发布
+
+- selftest：40 通过 / 0 失败。
+- 源目录 `E:\Font-End-Projects\OpenSkills\skills\vite-vuln-audit` 的另一个会话中完成优化，手动同步 4 个文件（SKILL.md / skill.json / references/vulnerability-data.md / scripts/vite-vuln-audit.js）到仓库，CHANGELOG.md 保留仓库版本并追加本条。
+- 提交与推送：见本节下方提交记录。
+
 ## 1.1.0 — 2026-12-11
 
 ### 为什么改

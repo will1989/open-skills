@@ -10,14 +10,15 @@
  *
  * 用法：
  *   node vite-vuln-audit.js scan  <dir> [--json <file>] [--pretty]
- *   node vite-vuln-audit.js reach <dir> [--json <file>] [--all] [--max-depth N]
+ *   node vite-vuln-audit.js reach <dir> [--vue-only] [--json <file>] [--max-depth N]
  *   node vite-vuln-audit.js fix   <dir> [--all | --select 1,3 | --project <path>] [--dry-run] [--no-build] [--smoke]
  *   node vite-vuln-audit.js verify <dir> [--json <file>]
  *   node vite-vuln-audit.js selftest
  *
- * 两层判定（互不混淆）：
+ * 三层判定（互不混淆、互不覆盖）：
  *   - exposure（配置层）：checkExposure() 扫 --host/server.host，只说明"命中官方前置条件"，不等于公网可达。
  *   - reachability（可达性层）：checkReachability() 扫部署配置，判断 dev server 是否进入真实对外链路，分 A/B/C 三级静态证据。
+ *   - origin（来源归属层）：detectOrigin() 看 git remote host/目录，标 enterprise/external/unknown，仅辅助区分"是否自己负责维护"，不改变分级、不自动过滤。
  */
 'use strict';
 
@@ -49,6 +50,14 @@ const SKIP_DIRS = new Set([
 ]);
 
 const LOCK_FILE = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock', bun: 'bun.lockb' };
+
+// 来源归属（origin）：与可达性正交的辅助维度，只贴标签，不降级不剔除。
+/** 公网代码托管域名：命中即 external（不看目录——企业目录里也可能存放外部开源参考代码） */
+const PUBLIC_HOST_RE = /(github\.com|gitee\.com|gitlab\.com|bitbucket\.org|coding\.net|gitea|codeberg\.org|csdn\.net)/i;
+/** 内网 git host：内网 IP / .local/.lan/.corp/.internal / 内网命名 */
+const INTERNAL_HOST_RE = /(?:^|\/\/|@)(?:10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+|localhost|[\w.-]+\.(?:local|lan|corp|internal|intra))\b|内网|intranet|oa\./i;
+/** 个人/外部拉取区目录：无 git 时命中即 external */
+const EXTERNAL_DIR_RE = /(^|[\\/])my-projects([\\/]|$)|(^|[\\/])demo[s]?([\\/]|$)|(^|[\\/])playground([\\/]|$)|(^|[\\/])reference([\\/]|$)|(^|[\\/])vendor([\\/]|$)/i;
 
 // ---------------------------------------------------------------------------
 // 纯函数：版本解析 / 比较 / 判定
@@ -268,6 +277,10 @@ const BACKEND_GATEWAY_RE = /(svc\.cluster\.local|gateway-java|dev\.local\.com|:3
 const TUNNEL_FILE_RE = /^(ngrok|frpc?|cloudflared|cloudflare-tunnel|localtunnel|\.ngrok)/i;
 /** 云 IDE / 端口转发配置 */
 const CLOUD_IDE_RE = /(devcontainer|codespace|gitpod|cloud9|replit|stackblitz|webcontainer)/i;
+/** 云 IDE 配置文件名（多为隐藏文件，listFiles 会跳过，需单独扫描） */
+const CLOUD_IDE_FILE_RE = /^\.gitpod\.ya?ml$|^devcontainer\.json$|^\.devcontainer\.json$|^\.replit$|^\.stackblitzrc$|^cloud9\.yml$/i;
+/** 云 IDE 配置目录名（隐藏目录） */
+const CLOUD_IDE_DIR_RE = /^\.devcontainer$|^\.gitpod|^\.stackblitz|^\.cloud9/i;
 /**
  * 企业业务目录启发式（可按团队目录结构调整）：命中则视为真实业务系统而非本地 demo。
  * 这是启发式信号，作为"有多环境发布/后端网关反代"之外的补充判据。
@@ -311,6 +324,84 @@ function listFiles(dir, max, include, acc, depth) {
     else if (e.isFile() && include.test(e.name)) acc.push({ name: e.name, full, rel: path.relative(dir, full).replace(/\\/g, '/') });
   }
   return acc;
+}
+
+/**
+ * 列出云 IDE 端口转发配置文件（含隐藏文件/隐藏目录，listFiles 会因 dot 过滤漏掉）。
+ * 只认 CLOUD_IDE_FILE_RE 命中的文件；目录仅递归 CLOUD_IDE_DIR_RE 命中的隐藏目录，
+ * 且仍用 SKIP_DIRS 排除 .git/node_modules 等。
+ */
+function listCloudIdeFiles(dir, max, acc, depth) {
+  acc = acc || []; depth = depth || 0;
+  if (depth > max) return acc;
+  let ents;
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return acc; }
+  for (const e of ents) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      // 仅进入云 IDE 相关隐藏目录（.devcontainer/ 等），避免遍历所有 dot 目录
+      if (CLOUD_IDE_DIR_RE.test(e.name) || CLOUD_IDE_RE.test(e.name)) {
+        listCloudIdeFiles(full, max, acc, depth + 1);
+      }
+    } else if (e.isFile() && CLOUD_IDE_FILE_RE.test(e.name)) {
+      acc.push({ name: e.name, full, rel: path.relative(dir, full).replace(/\\/g, '/') });
+    }
+  }
+  return acc;
+}
+
+/**
+ * 判定项目来源归属（只读，纯辅助标签；不参与 A/B/C 可达性分级、不降级不剔除）。
+ * 判据优先级：git remote 的 host > 无 git 时的目录启发式 + LICENSE 弱证据。
+ *   - 公网托管域名（github/gitee/...）→ external，无论目录（企业目录里也常放外部开源参考代码）
+ *   - 内网 IP / 内网域名 → enterprise
+ *   - 无 git：my-projects 等外部拉取区 → external；企业业务目录 → enterprise；其余 unknown
+ * @returns {{origin:'enterprise'|'external'|'unknown', originLabel:string,
+ *            evidence:string[], remote:string}}
+ */
+function detectOrigin(dir) {
+  const evidence = [];
+  let remote = '';
+  // git remote get-url origin：monorepo 子包会向上继承父仓库的 remote
+  try {
+    remote = require('child_process').execFileSync('git',
+      ['-C', dir, 'remote', 'get-url', 'origin'],
+      { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch (_) { remote = ''; }
+
+  let origin = 'unknown';
+  if (remote) {
+    if (PUBLIC_HOST_RE.test(remote)) {
+      origin = 'external';
+      evidence.push('git origin 为公网代码托管：' + remote);
+    } else if (INTERNAL_HOST_RE.test(remote)) {
+      origin = 'enterprise';
+      evidence.push('git origin 为内网仓库：' + remote);
+    } else {
+      // 有 remote 但 host 不认识（如自定义域名），保守归 unknown
+      evidence.push('git origin host 无法归类：' + remote);
+    }
+  } else {
+    // 无 git：目录启发式 + LICENSE 弱证据
+    const hasLicense = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING', 'LICENSE-MIT', 'LICENSE-APACHE']
+      .some(f => { try { return require('fs').statSync(require('path').join(dir, f)).isFile(); } catch (_) { return false; } });
+    if (EXTERNAL_DIR_RE.test(dir)) {
+      origin = 'external';
+      evidence.push('无 git remote，位于外部拉取/实验目录');
+    } else if (hasLicense) {
+      // 无 git + 有 LICENSE：多为解压的外部开源源码；但企业 fork 也可能，故不单独定论，降为 external 弱判
+      origin = 'external';
+      evidence.push('无 git remote，根目录带 LICENSE（疑似外部开源源码，弱判）');
+    } else if (ENTERPRISE_DIR_HINTS.test(dir)) {
+      origin = 'enterprise';
+      evidence.push('无 git remote，位于企业业务目录');
+    } else {
+      evidence.push('无 git remote 且无明确归属线索');
+    }
+  }
+  const originLabel = { enterprise: '企业内网仓库', external: '外部开源仓库', unknown: '来源未知' }[origin];
+  return { origin, originLabel, evidence, remote };
 }
 
 /**
@@ -361,19 +452,13 @@ function checkReachability(dir) {
   for (const name of rootEnts) {
     if (TUNNEL_FILE_RE.test(name) && !/lock/i.test(name)) { publicTunnel = true; evidence.push('公网隧道配置：' + name); }
   }
-  for (const f of listFiles(dir, 3, /devcontainer\.json$|\.gitpod\.ya?ml$/i)) {
+  // 隐藏文件/目录（.gitpod.yml、.devcontainer/）会被 listFiles 的 dot 过滤漏掉，必须用专用扫描
+  for (const f of listCloudIdeFiles(dir, 3)) {
     let cfg = '';
     try { cfg = fs.readFileSync(f.full, 'utf8'); } catch (_) { continue; }
     if (/(open-preview|forwardPorts|^\s*ports\s*:|onOpen|preview)/im.test(cfg)) {
       cloudIde = true;
       evidence.push('云 IDE 端口转发配置（dev server 端口开到公网预览）：' + f.rel);
-    }
-  }
-  // 根目录的云 IDE 目录名（如 .devcontainer/）但需其下有配置
-  for (const name of rootEnts) {
-    if (CLOUD_IDE_RE.test(name) && name.startsWith('.')) {
-      const sub = listFiles(path.join(dir, name), 2, /\.json$|\.ya?ml$/i);
-      if (sub.length) { /* 具体内容判定已在上面覆盖，这里仅避免遗漏目录名信号 */ }
     }
   }
 
@@ -415,25 +500,30 @@ function reachFromScan(report, opts = {}) {
   if (opts.vueOnly) targets = targets.filter(p => p.isVue);
   const rows = targets.map(p => {
     const r = checkReachability(p.dir);
+    const o = detectOrigin(p.dir);
     return {
       name: p.name, dir: p.dir, version: p.installedVersion, target: p.verdict.target,
       risk: p.verdict.risk, tier: r.tier, tierLabel: r.tierLabel, priority: r.priority,
       reason: r.reason, evidence: r.evidence, devServerInDocker: r.devServerInDocker,
       nginxProxyToVite: r.nginxProxyToVite, publicTunnel: r.publicTunnel,
       cloudIde: r.cloudIde, enterpriseOps: r.enterpriseOps,
+      origin: o.origin, originLabel: o.originLabel, originEvidence: o.evidence, remote: o.remote,
       configMatched: !!(p.exposure && p.exposure.level !== 'not-detected'),
       signals: (p.exposure && p.exposure.signals) || [],
     };
   });
   const summary = { A: 0, B: 0, C: 0 };
   rows.forEach(r => summary[r.tierLabel]++);
+  const originSummary = { enterprise: 0, external: 0, unknown: 0 };
+  rows.forEach(r => originSummary[r.origin]++);
   return {
     meta: {
       advisory: ADVISORY_ID, root: report.meta.root, reachedAt: new Date().toISOString(),
       analyzed: targets.length,
       caveat: '静态证据分级，只能反映仓库配置里有无对外入口；证不了公网 IP/安全组/NAT，也不能替代运行时网络核查。',
+      originNote: '来源归属（origin）为辅助标签：external=git origin 公网托管或外部拉取区；enterprise=内网仓库或企业业务目录；unknown=证据不足。仅用于区分"是否自己负责维护"，不改变 A/B/C 分级，不自动降级或剔除。',
     },
-    summary, rows,
+    summary, originSummary, rows,
   };
 }
 
@@ -714,18 +804,28 @@ function printReach(report) {
   console.log('\n=== 受影响项目「静态可达性」分级（' + ADVISORY_ID + '）===');
   console.log('根目录：' + m.root + ' | 分析对象：' + m.analyzed + ' 个受影响项目');
   console.log('分级：A ' + report.summary.A + ' | B ' + report.summary.B + ' | C ' + report.summary.C);
+  if (report.originSummary) {
+    const os = report.originSummary;
+    console.log('来源：企业内网 ' + os.enterprise + ' | 外部开源 ' + os.external + ' | 未知 ' + os.unknown + '（辅助标签，不改变分级）');
+  }
   for (const t of tiers) {
     const rows = report.rows.filter(r => r.tierLabel === t.label);
     if (!rows.length) continue;
     console.log('\n----- ' + t.label + ' 档：' + t.name + '（' + t.s + '，' + rows.length + ' 个）-----');
     rows.forEach((r, i) => {
-      console.log((i + 1) + '. ' + r.name + ' | ' + (r.version || '?') + ' → ' + r.target + ' | 风险 ' + riskLabel(r.risk));
+      const og = r.originLabel ? ' | 来源 ' + r.originLabel : '';
+      console.log((i + 1) + '. ' + r.name + ' | ' + (r.version || '?') + ' → ' + r.target + ' | 风险 ' + riskLabel(r.risk) + og);
       console.log('   ' + r.dir);
       if (r.evidence.length) r.evidence.forEach(e => console.log('   · ' + e));
       else console.log('   · ' + r.reason);
+      if (r.originEvidence && r.originEvidence.length) r.originEvidence.forEach(e => console.log('   [来源] ' + e));
+      if (t.label === 'A' && r.origin === 'external') {
+        console.log('   ⓘ 来源为外部开源仓库：若仅参考/二开、未纳入自身运维，本条可忽略；若已作为自有资产部署请照常升级。');
+      }
     });
   }
   console.log('\n⚠ 边界：' + m.caveat);
+  if (m.originNote) console.log('   来源归属：' + m.originNote);
   console.log('   修复优先级建议：A 档立即处理；B 档纳入计划升级；C 档可延后。所有档位均建议关闭不必要的 host 绑定。');
 }
 
@@ -830,6 +930,54 @@ function selftest() {
   for (const c of dockerNo) {
     if (!dockerfileRunsDev(c)) pass++; else { fail++; console.log('FAIL dockerfileRunsDev(应排除静态托管): ' + c); }
   }
+  // listCloudIdeFiles：隐藏 .gitpod.yml 必须被扫到（回归 bug：listFiles 的 dot 过滤曾导致 A 档漏判）
+  const ideTmp = require('path').join(require('os').tmpdir(), 'vite-audit-ide-selftest-' + process.pid);
+  try {
+    require('fs').mkdirSync(ideTmp, { recursive: true });
+    require('fs').writeFileSync(require('path').join(ideTmp, '.gitpod.yml'),
+      'ports:\n  - port: 5555\n    onOpen: open-preview\ntasks:\n  - init: pnpm install\n    command: pnpm run dev:play\n');
+    const ideFiles = listCloudIdeFiles(ideTmp, 3);
+    if (ideFiles.length === 1 && /\.gitpod\.yml$/.test(ideFiles[0].name)) pass++;
+    else { fail++; console.log('FAIL listCloudIdeFiles(隐藏 .gitpod.yml 应被扫到): ' + JSON.stringify(ideFiles)); }
+    const ideReach = checkReachability(ideTmp);
+    if (ideReach.cloudIde && ideReach.tierLabel === 'A') pass++;
+    else { fail++; console.log('FAIL checkReachability(gitpod open-preview 应判 A): ' + JSON.stringify(ideReach)); }
+  } finally {
+    try { require('fs').rmSync(ideTmp, { recursive: true, force: true }); } catch (_) {}
+  }
+  // ---- 来源归属 origin 判定 ----
+  // host 正则：公网托管 vs 内网 host
+  const pubHosts = ['git@github.com:vbenjs/vue-vben-admin.git', 'https://gitee.com/yudao/yudao-ui-admin-vben.git'];
+  for (const h of pubHosts) {
+    if (PUBLIC_HOST_RE.test(h) && !INTERNAL_HOST_RE.test(h)) pass++;
+    else { fail++; console.log('FAIL PUBLIC_HOST_RE(公网托管): ' + h); }
+  }
+  const intHosts = ['git@192.168.100.221:java/app.git', 'git@10.0.0.5:web/app.git', 'git@git.corp.local:team/app.git'];
+  for (const h of intHosts) {
+    if (INTERNAL_HOST_RE.test(h) && !PUBLIC_HOST_RE.test(h)) pass++;
+    else { fail++; console.log('FAIL INTERNAL_HOST_RE(内网 host): ' + h); }
+  }
+  // 无 git 的 fallback：外部目录→external、企业目录→enterprise、LICENSE→external
+  const os2 = require('os'), p2 = require('path'), fs2 = require('fs');
+  const originCases = [
+    { name: 'my-projects/demo-app', expect: 'external', license: false },
+    { name: 'aggpay/admin-web', expect: 'enterprise', license: false },
+    { name: 'plain-app-with-license', expect: 'external', license: true },
+    { name: 'plain-app-unknown', expect: 'unknown', license: false },
+  ];
+  for (const c of originCases) {
+    // 保留路径分隔符，让 EXTERNAL_DIR_RE / ENTERPRISE_DIR_HINTS 的路径边界正则能命中
+    const tmp = p2.join(os2.tmpdir(), 'vite-audit-origin-' + process.pid, c.name);
+    try {
+      fs2.mkdirSync(tmp, { recursive: true });
+      if (c.license) fs2.writeFileSync(p2.join(tmp, 'LICENSE'), 'MIT');
+      const got = detectOrigin(tmp);
+      if (got.origin === c.expect && !got.remote) pass++;
+      else { fail++; console.log('FAIL detectOrigin(' + c.name + ' 期望 ' + c.expect + ' 得到 ' + got.origin + ')'); }
+    } finally {
+      try { fs2.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
+    }
+  }
   console.log('selftest：' + pass + ' 通过，' + fail + ' 失败');
   return fail === 0;
 }
@@ -925,7 +1073,7 @@ module.exports = {
   ADVISORY_ID, AFFECTED, parseCore, compareVersions, inRange,
   resolveFix, rewriteViteVersion, parseIndices, findProjects,
   detectPackageManager, getInstalledVersion, inspectProject, scan, fixProject, selftest,
-  checkExposure, isViteDevProxy, dockerfileRunsDev, checkReachability, reachFromScan, printReach,
+  checkExposure, isViteDevProxy, dockerfileRunsDev, detectOrigin, PUBLIC_HOST_RE, INTERNAL_HOST_RE, EXTERNAL_DIR_RE, checkReachability, reachFromScan, printReach,
 };
 
 if (require.main === module) {

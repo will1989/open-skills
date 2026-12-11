@@ -1,8 +1,8 @@
 {
   "id": "vite-vuln-audit",
   "display_name": "Vite漏洞审计修复",
-  "description": "扫描指定目录下所有 Vue / Vite 项目，按 GHSA-p4f5-76q4-ffq7（CVSS 9.1 的 Vite dev server RCE 漏洞）判定受影响项目并分级；可对受影响项目做静态可达性 A/B/C 分级，判断 dev server 是否进入真实对外链路以辅助排修复优先级；用户可指定项目一键修复——备份后仅升级 vite 到官方安全版本，重装依赖、核对版本、构建验证，失败自动回滚，业务代码零改动。",
-  "version": "1.1.0",
+  "description": "扫描指定目录下所有 Vue / Vite 项目，按 GHSA-p4f5-76q4-ffq7（CVSS 9.1 的 Vite dev server RCE 漏洞）判定受影响项目并分级；可对受影响项目做静态可达性 A/B/C 分级并标注来源归属（企业内网仓库 / 外部开源仓库），辅助区分优先级与是否自己负责维护；用户可指定项目一键修复——备份后仅升级 vite 到官方安全版本，重装依赖、核对版本、构建验证，失败自动回滚，业务代码零改动。",
+  "version": "1.2.0",
   "tags": [
     "Vite",
     "安全漏洞",
@@ -21,7 +21,8 @@
     "一键修复 vite 漏洞",
     "检查哪些项目有 vite 风险",
     "vite 漏洞哪些公网可达",
-    "dev server 可达性分级"
+    "dev server 可达性分级",
+    "哪些是外部仓库拉的项目"
   ],
   "entry": "SKILL.md",
   "references": [
